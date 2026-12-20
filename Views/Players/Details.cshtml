@@ -1,0 +1,14 @@
+@model ProPlayer
+@{
+    ViewData["Title"] = Model.Nickname;
+}
+<a class="back" asp-action="Index"><span aria-hidden="true">←</span> До реєстру</a>
+<article class="panel">
+    <p class="eyebrow">ПРОФІЛЬ ГРАВЦЯ</p>
+    <h1 class="page-title">@Model.Nickname</h1>
+    <partial name="_PlayerSummary" model="Model" />
+    <div class="actions">
+        <a class="button" asp-action="Edit" asp-route-id="@Model.Id">Редагувати</a>
+        <a class="button alert" asp-action="Delete" asp-route-id="@Model.Id">Видалити</a>
+    </div>
+</article>

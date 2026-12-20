@@ -1,59 +1,80 @@
-@model IEnumerable<FragTracker.Models.ProPlayer>
+@model PlayersPage
+@inject TournamentStatus Tournament
 @{
-    ViewData["Title"] = "Roster";
+    ViewData["Title"] = "Гравці";
 }
-
-<style>
-    .steam-table-container {
-        background-color: rgba(0, 0, 0, 0.2);
-        padding: 20px;
-        border-radius: 4px;
-        margin-top: 20px;
-    }
-    .steam-table { color: #c6d4df; width: 100%; border-collapse: collapse; }
-    .steam-table th { background-color: #1a1a1a; padding: 10px; font-weight: normal; color: #66c0f4; text-transform: uppercase; font-size: 14px; border-bottom: 2px solid #2a475e; }
-    .steam-table td { padding: 10px; border-bottom: 1px solid #2a475e; background-color: #16202d; font-size: 14px; }
-    .btn-steam-green { 
-        background: linear-gradient(to right, #75b022 5%, #588a1b 95%);
-        color: #d2efa9; border: none; padding: 6px 15px; border-radius: 2px; text-decoration: none; display: inline-block; font-size: 14px;
-    }
-    .btn-steam-green:hover { background: linear-gradient(to right, #8ed629 5%, #6aa621 95%); color: #ffffff; }
-    .btn-steam-grey {
-        background: rgba( 103, 193, 245, 0.2 );
-        color: #67c1f5; border: none; padding: 4px 10px; border-radius: 2px; text-decoration: none; font-size: 12px;
-    }
-    .btn-steam-grey:hover { background: rgba( 103, 193, 245, 0.4 ); color: #ffffff; }
-    .game-badge { background: #2a475e; color: #66c0f4; padding: 3px 6px; border-radius: 3px; font-size: 12px; border: 1px solid #3c6182; }
-</style>
-
-<h2 style="color: #ffffff; font-weight: 300; font-size: 28px; letter-spacing: 1px; text-transform: uppercase; margin-top: 20px;">Community (Players)</h2>
-
-<p>
-    <a asp-action="Create" class="btn-steam-green mt-2">Add New Player</a>
-</p>
-<div class="steam-table-container">
-    <table class="steam-table">
-        <thead>
-            <tr>
-                <th>Nickname</th>
-                <th>Team</th>
-                <th>Game</th>
-                <th>Rating (ELO)</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-@foreach (var item in Model) {
-        <tr>
-            <td style="color: #ffffff; font-weight: bold;">@item.Nickname</td>
-            <td>@item.Team</td>
-            <td><span class="game-badge">@item.Game</span></td>
-            <td>@item.Rating</td>
-            <td>
-                <a asp-action="Delete" asp-route-id="@item.Id" class="btn-steam-grey">Delete</a>
-            </td>
-        </tr>
-}
-        </tbody>
-    </table>
+<section class="hero" aria-labelledby="hero-title">
+    <p class="eyebrow">ТУРНІРНИЙ ДАШБОРД</p>
+    <h1 id="hero-title">@Tournament.Name</h1>
+    <p>Реєстр кіберспортивних гравців CS2 та Dota 2. Знаходьте учасників, порівнюйте ELO й оновлюйте склади команд.</p>
+</section>
+<div class="metrics" aria-label="Статистика реєстру">
+    <div class="metric"><b>@Model.Total</b><span>Гравців у реєстрі</span></div>
+    <div class="metric"><b>@Model.Players.Count</b><span>У поточній вибірці</span></div>
+    <div class="metric"><b>@Model.Teams.Count</b><span>Команд у реєстрі</span></div>
 </div>
+<section id="catalog" aria-labelledby="catalog-title">
+    <div class="section-head">
+        <div><p class="eyebrow">СКЛАД УЧАСНИКІВ</p><h2 id="catalog-title">Гравці</h2></div>
+        @if (Model.Q.Length > 0 || Model.Game.Length > 0 || Model.Team.Length > 0)
+        {
+            <a class="button secondary" asp-action="Index" asp-fragment="catalog">Скинути фільтри</a>
+        }
+    </div>
+    <form class="filter" method="get" asp-action="Index" asp-fragment="catalog">
+        <div class="field">
+            <label for="q">Пошук за ніком</label>
+            <input type="search" id="q" name="q" maxlength="50" value="@Model.Q" placeholder="Наприклад, s1mple" />
+        </div>
+        <div class="field">
+            <label for="game">Дисципліна</label>
+            <select id="game" name="game">
+                <option value="">Усі ігри</option>
+                <option value="CS2" selected="@(Model.Game == "CS2")">CS2</option>
+                <option value="Dota 2" selected="@(Model.Game == "Dota 2")">Dota 2</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="team">Команда</label>
+            <select id="team" name="team">
+                <option value="">Усі команди</option>
+                @foreach (var team in Model.Teams)
+                {
+                    <option value="@team" selected="@(Model.Team == team)">@team</option>
+                }
+            </select>
+        </div>
+        <button class="button secondary" type="submit">Застосувати</button>
+    </form>
+    @if (Model.Players.Count == 0)
+    {
+        <div class="empty">
+            <h3>@(Model.Total == 0 ? "Реєстр ще порожній" : "Гравців не знайдено")</h3>
+            <p>@(Model.Total == 0 ? "Додайте першого гравця за допомогою кнопки у верхньому меню." : "Змініть пошуковий запит або скиньте фільтри.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="player-table" role="table" aria-label="Реєстр гравців">
+            <div class="row-head player-row" role="row">
+                <span role="columnheader">Нікнейм</span><span role="columnheader">Команда</span><span role="columnheader">Гра</span><span role="columnheader">ELO</span><span role="columnheader">Керування</span>
+            </div>
+            @foreach (var player in Model.Players)
+            {
+                <div class="player-row" role="row">
+                    <div class="player-name" role="cell">
+                        <span class="player-icon" aria-hidden="true">✛</span>
+                        <a asp-action="Details" asp-route-id="@player.Id">@player.Nickname</a>
+                    </div>
+                    <span class="team-name" role="cell"><span class="mobile-label">Команда</span>@player.Team</span>
+                    <div class="game-name" role="cell"><span class="mobile-label">Гра</span><span class="tag">@player.Game</span></div>
+                    <div class="rating" role="cell"><span class="mobile-label">ELO</span><b>@player.Rating</b></div>
+                    <div class="actions" role="cell">
+                        <a class="button secondary" asp-action="Edit" asp-route-id="@player.Id" aria-label="Редагувати: @player.Nickname">Редагувати</a>
+                        <a class="button alert" asp-action="Delete" asp-route-id="@player.Id" aria-label="Видалити: @player.Nickname">Видалити</a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>

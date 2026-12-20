@@ -1,35 +1,37 @@
 using FragTracker.Data;
+using FragTracker.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+var connection = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connection))
+    throw new InvalidOperationException("Укажіть ConnectionStrings__DefaultConnection.");
 
-// Add services to the container.
-builder.Services.AddControllersWithViews();
-
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+builder.Services.AddSingleton(TournamentStatus.From(builder.Configuration));
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connection));
 
 var app = builder.Build();
-
-using (var scope = app.Services.CreateScope())
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    // Видаляємо стару пусту БД і створюємо наново зі всіма таблицями
-    dbContext.Database.EnsureDeleted();
-    dbContext.Database.EnsureCreated();
+    var database = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database;
+    for (var attempt = 1; ; attempt++)
+    {
+        try { await database.MigrateAsync(); break; }
+        catch (SqlException e) when (attempt < 12 && e.Number is -2 or 53 or 258 or 18456 or 4060)
+        {
+            app.Logger.LogWarning("SQL Server поки недоступний (спроба {Attempt}); повтор через 5 с", attempt);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
 }
-
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Home/Error");
-}
+app.UseExceptionHandler("/Home/Error");
 app.UseStaticFiles();
-
 app.UseRouting();
-app.UseAuthorization();
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
-
-// ЗАПУСК ІНФРАСТРУКТУРИ!
-app.Run();
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", async (AppDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
+app.MapControllerRoute(name: "default", pattern: "{controller=Players}/{action=Index}/{id?}");
+await app.RunAsync();

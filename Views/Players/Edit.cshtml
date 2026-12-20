@@ -1,0 +1,14 @@
+@model ProPlayer
+@{
+    ViewData["Title"] = "Редагувати гравця";
+}
+<a class="back" asp-action="Index"><span aria-hidden="true">←</span> До реєстру</a>
+<section class="panel">
+    <p class="eyebrow">РЕДАГУВАННЯ ЗАПИСУ</p>
+    <h1 class="page-title">Редагувати гравця</h1>
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form-stack">
+        <input asp-for="Id" type="hidden" />
+        <partial name="_PlayerFields" model="Model" />
+        <button class="button" type="submit">Зберегти зміни</button>
+    </form>
+</section>

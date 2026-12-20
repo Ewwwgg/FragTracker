@@ -1,22 +1,13 @@
-# Base image - lightweight for runtime
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
-WORKDIR /app
-EXPOSE 80
-
-# Build image - heavy lifting
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
-COPY ["FragTracker.csproj", "./"]
-RUN dotnet restore "FragTracker.csproj"
 COPY . .
-WORKDIR "/src/"
-RUN dotnet build "FragTracker.csproj" -c Release -o /app/build
+RUN dotnet restore FragTracker.csproj --locked-mode
+RUN dotnet publish FragTracker.csproj --no-restore -c Release -o /out /p:UseAppHost=false
 
-FROM build AS publish
-RUN dotnet publish "FragTracker.csproj" -c Release -o /app/publish /p:UseAppHost=false
-
-# Final stage - let the frags begin
-FROM base AS final
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
 WORKDIR /app
-COPY --from=publish /app/publish .
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+COPY --from=build /out .
+USER $APP_UID
 ENTRYPOINT ["dotnet", "FragTracker.dll"]

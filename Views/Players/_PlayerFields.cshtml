@@ -1,0 +1,26 @@
+@model ProPlayer
+<div asp-validation-summary="ModelOnly" class="validation" role="alert"></div>
+<div class="field">
+    <label asp-for="Nickname">Нікнейм</label>
+    <input asp-for="Nickname" required maxlength="50" />
+    <span asp-validation-for="Nickname" class="validation"></span>
+</div>
+<div class="field">
+    <label asp-for="Team">Команда</label>
+    <input asp-for="Team" required maxlength="80" />
+    <span asp-validation-for="Team" class="validation"></span>
+</div>
+<div class="field">
+    <label asp-for="Game">Дисципліна</label>
+    <select asp-for="Game" required>
+        <option value="">Оберіть гру</option>
+        <option value="CS2">Counter-Strike 2</option>
+        <option value="Dota 2">Dota 2</option>
+    </select>
+    <span asp-validation-for="Game" class="validation"></span>
+</div>
+<div class="field">
+    <label asp-for="Rating">Рейтинг ELO</label>
+    <input asp-for="Rating" type="number" min="0" max="9999" step="1" required />
+    <span asp-validation-for="Rating" class="validation"></span>
+</div>

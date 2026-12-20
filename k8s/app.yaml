@@ -2,9 +2,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: fragtracker-web
-  namespace: esport-prod
+  namespace: fragtracker
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: fragtracker-web
@@ -13,38 +13,73 @@ spec:
       labels:
         app: fragtracker-web
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-      - name: web
-        image: yourdockerhub/fragtracker:latest 
-        ports:
-        - containerPort: 8080
-        envFrom:
-        - configMapRef:
-            name: fragtracker-config
-        env:
-        - name: Steam__WebHookToken
-          valueFrom:
-            secretKeyRef:
-              name: fragtracker-secrets
-              key: Steam__WebHookToken
-        - name: ConnectionStrings__DefaultConnection
-          value: "Server=sql-db-service;Database=FragTrackerDb;User Id=sa;Password=$(DB_PASSWORD);TrustServerCertificate=True;"
-        - name: DB_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: fragtracker-secrets
-              key: db-password
+        - name: web
+          image: fragtracker-app:local
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: fragtracker-config
+          env:
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: fragtracker-secrets
+                  key: ConnectionStrings__DefaultConnection
+            - name: Steam__WebHookToken
+              valueFrom:
+                secretKeyRef:
+                  name: fragtracker-secrets
+                  key: Steam__WebHookToken
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 15
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: fragtracker-web-service
-  namespace: esport-prod
+  namespace: fragtracker
 spec:
   type: NodePort
-  ports:
-  - port: 8080
-    targetPort: 8080
-    nodePort: 31337 # [ПОЧЕРК] Leet port!
   selector:
     app: fragtracker-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080

@@ -1,46 +1,103 @@
-name: 🚀 FragTracker CI/CD Pipeline
+name: FragTracker CI/CD
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build_and_push:
-    runs-on: ubuntu-latest
-    
+  build-test:
+    runs-on: ubuntu-24.04
     steps:
-    - name: 📥 Checkout repository
-      uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore tests/FragTracker.Tests/FragTracker.Tests.csproj --locked-mode
+      - name: Build
+        run: dotnet build tests/FragTracker.Tests/FragTracker.Tests.csproj --no-restore -c Release
+      - name: Test
+        run: dotnet test tests/FragTracker.Tests/FragTracker.Tests.csproj --no-build -c Release
+      - name: Build Docker image (no push)
+        run: docker build --tag fragtracker-app:ci .
 
-    - name: 🐳 Log in to Docker Hub
-      uses: docker/login-action@v2
-      with:
-        username: ${{ secrets.DOCKER_USERNAME }}
-        password: ${{ secrets.DOCKER_PASSWORD }}
-
-    - name: ⚙️ Build and Push Docker image
-      uses: docker/build-push-action@v4
-      with:
-        context: .
-        push: true
-        tags: |
-          ${{ secrets.DOCKER_USERNAME }}/fragtracker:v${{ github.run_number }}
-          ${{ secrets.DOCKER_USERNAME }}/fragtracker:latest
-
-    - name: 📡 Telegram Alert
-      if: always()
-      uses: appleboy/telegram-action@master
-      with:
-        to: ${{ secrets.TELEGRAM_CHAT_ID }}
-        token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        format: markdown
-        message: |
-          🔥 *FragTracker Build Update* 🔥
-          ━━━━━━━━━━━━━━━━━━━━━━
-          📦 Джерело: `${{ github.repository }}`
-          ⚙️ Збірка: `v${{ github.run_number }}`
-          🔗 Cтатус: *${{ job.status }}*
-          
-          _Ready for the next match!_ 🎮
+  docker-hub:
+    needs: build-test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE_VERSION: v${{ github.run_number }}
+    steps:
+      - name: Checkout trusted branch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Authenticate and publish versioned image
+        id: publication
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::notice::Docker Hub publication skipped: configure repository secrets."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            echo "::error::The Docker Hub namespace is invalid."
+            exit 1
+          fi
+          trap 'docker logout >/dev/null 2>&1 || true' EXIT
+          echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          image="$DOCKERHUB_USERNAME/fragtracker:$IMAGE_VERSION"
+          docker build --tag "$image" .
+          docker push "$image"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      - name: Send optional Telegram notification
+        if: steps.publication.outputs.published == 'true'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          chat = os.environ.get("TELEGRAM_CHAT_ID", "")
+          if not token or not chat:
+              print("Optional Telegram notification not configured.")
+              sys.exit(0)
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token) or not re.fullmatch(r"-?[0-9]+", chat):
+              print("::warning::Telegram notification configuration is invalid.")
+              sys.exit(1)
+          payload = json.dumps({
+              "chat_id": chat,
+              "text": f'FragTracker: Docker Hub tag {os.environ["IMAGE_VERSION"]} published. {os.environ["RUN_URL"]}',
+          }).encode()
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage", payload,
+              {"Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  if not json.load(response).get("ok"):
+                      raise RuntimeError("notification rejected")
+          except Exception:
+              print("::warning::Telegram did not accept the notification.")
+              sys.exit(1)
+          print("Telegram notification accepted.")
+          PY
