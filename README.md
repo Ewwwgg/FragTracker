@@ -32,3 +32,7 @@ dotnet test tests/FragTracker.Tests/FragTracker.Tests.csproj -c Release --no-res
 ```
 
 Дивіться [докази локального запуску](Screenshots/README.md). Локальний SQL Server не є доказом Kubernetes, а готовий workflow не є доказом публікації в Docker Hub.
+
+## Стан Docker, Minikube та CI/CD
+
+[GitHub Actions #9](https://github.com/Ewwwgg/FragTracker/actions/runs/50558115922) не запустив `build-test`: GitHub повідомляє про блокування облікового запису через проблему білінгу. `docker-hub` пропущено, образ не опубліковано, повідомлення Telegram не надсилалося. У доступному середовищі немає Docker і Minikube, тому запуск контейнера, CRUD у кластері та відновлення Pod не підтверджено. [Скриншоти](Screenshots/) стосуються лише локальних перевірок із реальним SQL Server.
